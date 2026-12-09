@@ -353,14 +353,18 @@
   .cursor { display: inline-block; width: 2px; height: 1.1em; margin-left: 2px; vertical-align: -3px; background: currentColor; animation: piscaCursor .7s steps(1) infinite; }
   @keyframes piscaCursor { 50% { opacity: 0; } }
   .drama-fundo { position: absolute; inset: 0; z-index: 7; display: flex; align-items: center; justify-content: center; padding: 20px;
-    border-radius: 17px; background: rgba(255,248,236,.82); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); animation: aparecer .2s; transition: opacity .35s; }
+    border-radius: 17px; background: rgba(11,29,58,.86); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); animation: aparecer .2s; transition: opacity .35s; }
   .drama-fundo.sair { opacity: 0; }
-  .drama-texto { font-family: "Nunito", system-ui, sans-serif; font-weight: 900; font-size: clamp(2.2rem, 9vw, 4.6rem); line-height: 1.05;
-    color: #3a2a20; overflow-wrap: anywhere; text-wrap: balance; }
-  .drama-texto .cursor { width: .08em; height: .95em; vertical-align: -.1em; margin-left: .06em; }
-  .drama-texto.bom { color: var(--verde-claro); text-shadow: 0 4px 0 var(--verde); animation: carimbo .4s cubic-bezier(.2,1.6,.4,1); }
-  .drama-texto.mau { color: var(--vermelho); text-shadow: 0 4px 0 var(--vermelho-esc); animation: carimbo .4s cubic-bezier(.2,1.6,.4,1), tremer .4s .4s; }
-  @keyframes carimbo { from { transform: scale(2); opacity: 0; } }
+  .drama-texto { font-family: "Mountains of Christmas", "Nunito", cursive; font-weight: 700; font-size: clamp(2.6rem, 11vw, 5.2rem); line-height: 1.05;
+    color: var(--dourado); text-shadow: 0 4px 0 #000, 0 0 30px rgba(255,207,74,.45); overflow-wrap: anywhere; text-wrap: balance;
+    animation: saltoDentro .45s cubic-bezier(.2,1.7,.4,1) both; }
+  .drama-texto.longo { font-size: clamp(2rem, 8vw, 3.8rem); }
+  .drama-texto.bom { color: #4fe08f; text-shadow: 0 4px 0 #0d4f2c, 0 0 34px rgba(79,224,143,.55); }
+  .drama-texto.mau { color: #ff5a68; text-shadow: 0 4px 0 #5e0b12, 0 0 34px rgba(255,90,104,.55); animation: saltoDentro .45s cubic-bezier(.2,1.7,.4,1) both, tremer .4s .45s; }
+  .drama-texto.cortado { animation: saltoDentro .3s cubic-bezier(.2,1.7,.4,1) both; }
+  .drama-texto.fora { animation: saltoFora .22s ease-in both; }
+  @keyframes saltoDentro { from { transform: scale(.15); opacity: 0; } 70% { opacity: 1; } }
+  @keyframes saltoFora { to { transform: scale(.4); opacity: 0; } }
   #respostaZona.suspense .certa, #respostaZona.suspense .errada { background: #fff !important; border-color: #e7d6bf !important; color: #3a2a20 !important; animation: none !important; }
   .confirmar-fundo { position: absolute; inset: 0; z-index: 6; display: flex; align-items: center; justify-content: center; padding: 20px;
     border-radius: 17px; background: rgba(58,42,32,.35); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); animation: aparecer .2s; }
@@ -1454,6 +1458,7 @@ function guioes(certo) {
     [maybe(), C],
     [E, C],
     [E, 'oh wait, mb', C],
+    [E, 'wait...', C],
     [P, E, C],
     [P, E, 'omg', "I can't spell", C],
     [P, E, 'I hate my keyboard', C],
@@ -1461,38 +1466,38 @@ function guioes(certo) {
   if (certo) g.push([P, C]);
   return g;
 }
+const SOM_BOM = () => som([659, 784, 1047], 'triangle', .08, .09);
+const SOM_MAU = () => som([330, 262], 'sawtooth', .16, .05);
 async function drama(certo, fim) {
   const id = ++dramaId;
   $('respostaZona').classList.add('suspense');
   const fundo = document.createElement('div');
   fundo.className = 'drama-fundo';
-  fundo.innerHTML = '<div class="drama-texto"><span></span><span class="cursor"></span></div>';
   document.querySelector('#telaQuiz .cartao').appendChild(fundo);
-  const caixa = fundo.firstChild, txt = caixa.firstChild;
   const passos = aleatorio(guioes(certo));
-  await espera(300);
-  for (let i = 0; i < passos.length; i++) {
-    for (const ch of passos[i]) {
-      if (id !== dramaId) return;
-      txt.textContent += ch;
-      await espera(entre(60, 130));
-    }
-    if (i === passos.length - 1) break;
-    await espera(/^(RIGH|WRON)$/.test(passos[i]) ? 280 : entre(650, 1000));
-    while (txt.textContent) {
-      if (id !== dramaId) return;
-      txt.textContent = txt.textContent.slice(0, -1);
-      await espera(30);
-    }
-    await espera(250);
-  }
   await espera(250);
+  for (let i = 0; i < passos.length; i++) {
+    if (id !== dramaId) return;
+    const t = passos[i], ultimo = i === passos.length - 1;
+    const cortado = /^(RIGH|WRON)$/.test(t);
+    const el = document.createElement('div');
+    el.className = 'drama-texto' + (/RIGH/.test(t) ? ' bom' : /WRON/.test(t) ? ' mau' : '') + (cortado ? ' cortado' : '') + (t.length > 12 ? ' longo' : '');
+    el.textContent = cortado ? t + '-' : ultimo ? t + '!' : t;
+    fundo.replaceChildren(el);
+    if (ultimo) break;   // the verdict's sound, points and confetti come from fim()
+    if (t === 'RIGHT') SOM_BOM();
+    else if (t === 'WRONG') SOM_MAU();
+    else if (cortado) som([520], 'square', .05, .04);
+    else if (/^May/.test(t)) som([523, 587, 523, 587, 523], 'sine', .07, .07);
+    else som([392, 523], 'sine', .1, .07);
+    await espera(cortado ? 450 : t.length > 12 ? 1400 : 1100);
+    if (id !== dramaId) return;
+    el.classList.add('fora');
+    await espera(220);
+  }
   if (id !== dramaId) return;
-  // final verdict: big stamp, then the overlay fades and the normal feedback stays
-  caixa.textContent = certo ? 'RIGHT! 🎉' : 'WRONG! ❌';
-  caixa.classList.add(certo ? 'bom' : 'mau');
   fim();
-  await espera(1300);
+  await espera(1400);
   fundo.classList.add('sair');
   await espera(350);
   fundo.remove();
