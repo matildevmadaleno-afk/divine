@@ -387,6 +387,38 @@
   .resultado { font-size: clamp(1.4rem, 4vw, 2rem); font-weight: 900; }
   .mensagem-final { max-width: 560px; font-size: 1.15rem; line-height: 1.5; opacity: .95; }
 
+  /* ---------- Final card: envelope that opens into the drawing ---------- */
+  .botoes-fim { display: flex; flex-wrap: wrap; gap: 14px; justify-content: center; }
+  #correio { position: fixed; inset: 0; z-index: 29; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 26px;
+    padding: 20px; background: rgba(10,16,34,.72); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); animation: aparecer .4s; cursor: pointer; }
+  #correio.sair { opacity: 0; transition: opacity .35s; }
+  #correio .legenda { position: absolute; bottom: 28px; left: 0; right: 0; text-align: center; font-weight: 900; text-shadow: 0 2px 8px rgba(0,0,0,.6); }
+  @media (max-width: 600px) { #correio .legenda { position: static; } }
+  .envelope { position: relative; width: min(420px, 82vw); aspect-ratio: 3 / 2; perspective: 900px; animation: envEntra .7s cubic-bezier(.2,1.4,.4,1), envAbana 2.4s 1s ease-in-out infinite; }
+  .envelope.aberto { animation: none; }
+  @keyframes envEntra { from { transform: translateY(60vh) rotate(-12deg) scale(.6); } }
+  @keyframes envAbana { 0%, 70%, 100% { transform: rotate(0); } 76% { transform: rotate(-3deg); } 82% { transform: rotate(3deg); } 88% { transform: rotate(-2deg); } }
+  .envelope .fundo-env { position: absolute; inset: 0; border-radius: 10px; background: #c79be3; box-shadow: 0 24px 50px rgba(0,0,0,.45); }
+  .envelope .carta-mini { position: absolute; z-index: 1; left: 6%; right: 6%; top: 6%; height: 88%; border-radius: 6px; background: #e4c3ef center / cover no-repeat;
+    box-shadow: 0 2px 8px rgba(0,0,0,.25); transition: transform .7s .45s cubic-bezier(.3,1.2,.5,1); }
+  .envelope.aberto .carta-mini { transform: translateY(-62%); }
+  .envelope .lados { position: absolute; inset: 0; border-radius: 10px; overflow: hidden; z-index: 2; }
+  .envelope .lados i { position: absolute; inset: 0; }
+  .envelope .lados i:nth-child(1) { background: #d6aeee; clip-path: polygon(0 0, 50% 56%, 0 100%); }
+  .envelope .lados i:nth-child(2) { background: #d6aeee; clip-path: polygon(100% 0, 50% 56%, 100% 100%); }
+  .envelope .lados i:nth-child(3) { background: #cfa3ea; clip-path: polygon(0 100%, 50% 52%, 100% 100%); }
+  .envelope .aba { position: absolute; left: 0; right: 0; top: 0; height: 58%; z-index: 3; transform-origin: top; transition: transform .5s ease-in, z-index 0s .25s; }
+  .envelope .aba::before { content: ""; position: absolute; inset: 0; background: #bb8ddb; clip-path: polygon(0 0, 100% 0, 50% 100%); border-radius: 10px 10px 0 0; }
+  .envelope.aberto .aba { transform: rotateX(180deg); z-index: 0; }
+  .envelope .selo { position: absolute; left: 50%; top: 56%; z-index: 4; width: 17%; aspect-ratio: 1; border-radius: 50%; transform: translate(-50%, -50%);
+    display: grid; place-items: center; font-size: min(36px, 7vw); background: radial-gradient(circle at 35% 30%, #ff6b6b, #c8102e 70%); box-shadow: 0 4px 10px rgba(0,0,0,.35), inset 0 -3px 0 rgba(0,0,0,.2); transition: opacity .25s; }
+  .envelope.aberto .selo { opacity: 0; }
+  .carta-grande { width: min(1040px, 92vw); max-height: 78vh; object-fit: contain; border-radius: 14px; border: 6px solid var(--dourado); background: #e4c3ef;
+    box-shadow: 0 0 40px rgba(255,207,74,.6), 0 24px 60px rgba(0,0,0,.5); animation: cartaEntra .6s cubic-bezier(.2,1.5,.4,1); }
+  @keyframes cartaEntra { from { transform: scale(.3) translateY(20vh); opacity: 0; } }
+  .flutua { position: fixed; z-index: 30; pointer-events: none; font-size: 30px; animation: flutuar 4s ease-in forwards; }
+  @keyframes flutuar { to { transform: translateY(-75vh) rotate(25deg); opacity: 0; } }
+
   /* ================= Christmas extras (interactive) ================= */
 
   /* trees: click to shake them */
@@ -644,7 +676,10 @@
   <div class="titulo-natal grande" id="tituloFim">Well done!</div>
   <div class="resultado" id="resultado"></div>
   <div class="mensagem-final" id="mensagemFinal"></div>
-  <button class="botao vermelho" id="btnDenovo">🔁 Play again</button>
+  <div class="botoes-fim">
+    <button class="botao" id="btnCarta">💌 Your card</button>
+    <button class="botao vermelho" id="btnDenovo">🔁 Play again</button>
+  </div>
 </section>
 
 <!-- ===== Cats playing in the snow ===== -->
@@ -1572,6 +1607,53 @@ $('btnProxima').onclick = () => {
 function escapar(t) { return String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
 
 /* ---------- Screen 4: end ---------- */
+// ---- Final card: put the drawing in the same folder and write its file name here ----
+const CARTA = 'cartao.jpg';
+const imgCarta = new Image(); imgCarta.src = CARTA;   // preload
+function mostrarCarta() {
+  if ($('correio')) return;
+  const c = document.createElement('div');
+  c.id = 'correio';
+  c.innerHTML = `<div class="envelope"><div class="fundo-env"></div><div class="carta-mini"></div><div class="lados"><i></i><i></i><i></i></div><div class="aba"></div><div class="selo">⭐</div></div>
+    <div class="legenda">You've got mail! 🎄 Tap to open</div>`;
+  c.querySelector('.carta-mini').style.backgroundImage = `url("${CARTA}")`;
+  document.body.appendChild(c);
+  som([784, 988], 'sine', .1, .06);
+  let fase = 0;
+  c.onclick = () => {
+    if (fase === 0) {
+      fase = 1;
+      const env = c.querySelector('.envelope');
+      env.classList.add('aberto');
+      som([523, 659, 784], 'triangle', .1, .08);
+      setTimeout(() => {
+        const img = document.createElement('img');
+        img.className = 'carta-grande';
+        img.src = CARTA;
+        img.alt = 'Christmas card';
+        env.replaceWith(img);
+        c.querySelector('.legenda').textContent = 'Tap anywhere to close';
+        canhoes(140);
+        som([523, 659, 784, 1047, 1319], 'triangle', .12, .09);
+        for (let i = 0; i < 18; i++) setTimeout(() => {
+          const f = document.createElement('span');
+          f.className = 'flutua';
+          f.textContent = aleatorio(['❤️', '🧡', '⭐', '❄️', '🎄', '🖤', '💜']);
+          f.style.left = (5 + Math.random() * 90) + 'vw';
+          f.style.top = (70 + Math.random() * 25) + 'vh';
+          document.body.appendChild(f);
+          setTimeout(() => f.remove(), 4200);
+        }, i * 180);
+        fase = 2;
+      }, 1300);
+    } else if (fase === 2) {
+      c.classList.add('sair');
+      setTimeout(() => c.remove(), 350);
+    }
+  };
+}
+$('btnCarta').onclick = mostrarCarta;
+
 function terminar() {
   radioBloqueada = false; $('musica').classList.remove('bloqueada');
   if (radioParada) { radioParada = false; tocar(); }
@@ -1583,6 +1665,7 @@ function terminar() {
     + `<br><br>Merry Christmas, ${escapar(NOME.charAt(0) + NOME.slice(1).toLowerCase())}! ❤️<br>— your Secret Santa 🤫🎁`;
   canhoes(r >= .6 ? 160 : 60);
   som(r >= .6 ? [523, 659, 784, 1047] : [392, 370, 349, 311], r >= .6 ? 'triangle' : 'sawtooth', .16, r >= .6 ? .1 : .05);
+  setTimeout(() => { if ($('telaFim').classList.contains('ativa')) mostrarCarta(); }, 2200);
 }
 $('btnDenovo').onclick = () => { som([523, 784]); iniciarQuiz(); };
 </script>
