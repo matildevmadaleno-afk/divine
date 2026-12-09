@@ -353,11 +353,20 @@
   #feedback .cursor { display: inline-block; width: 2px; height: 1.1em; margin-left: 2px; vertical-align: -3px; background: currentColor; animation: piscaCursor .7s steps(1) infinite; }
   @keyframes piscaCursor { 50% { opacity: 0; } }
   #respostaZona.suspense .certa, #respostaZona.suspense .errada { background: #fff !important; border-color: #e7d6bf !important; color: #3a2a20 !important; animation: none !important; }
-  .confirmar { margin-top: 16px; animation: entrar .3s; }
-  .confirmar .pergunta-conf { font-weight: 900; font-size: 1.15rem; color: #3a2a20; margin-bottom: 10px; }
-  .confirmar .ops-conf { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
-  .confirmar button { min-height: 44px; padding: 10px 18px; border: 3px solid #e7d6bf; border-radius: 999px; background: #fff; color: #3a2a20; font: inherit; font-weight: 800; cursor: pointer; transition: transform .1s, border-color .15s; }
-  .confirmar button:hover, .confirmar button:focus-visible { border-color: var(--verde-claro); transform: translateY(-2px); outline: none; }
+  .confirmar-fundo { position: absolute; inset: 0; z-index: 6; display: flex; align-items: center; justify-content: center; padding: 20px;
+    border-radius: 17px; background: rgba(58,42,32,.35); backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px); animation: aparecer .2s; }
+  @keyframes aparecer { from { opacity: 0; } }
+  .confirmar { width: min(420px, 100%); padding: 24px 22px 22px; border-radius: 22px; background: var(--creme); color: #3a2a20;
+    border: 4px solid var(--dourado); box-shadow: 0 18px 40px rgba(0,0,0,.35); animation: saltar .35s cubic-bezier(.2,1.5,.4,1); }
+  @keyframes saltar { from { transform: scale(.6); opacity: 0; } }
+  .confirmar .pergunta-conf { font-weight: 900; font-size: 1.3rem; margin-bottom: 8px; }
+  .confirmar .resumo-conf { margin-bottom: 18px; font-weight: 700; color: #7a5c48; overflow-wrap: anywhere; }
+  .confirmar .ops-conf { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
+  .confirmar button { flex: 1 1 140px; min-height: 48px; padding: 12px 18px; border: 3px solid transparent; border-radius: 999px; font: inherit; font-size: 1.05rem; font-weight: 900; cursor: pointer; transition: transform .1s; }
+  .confirmar button.sim { background: var(--verde-claro); color: #fff; box-shadow: 0 4px 0 var(--verde); }
+  .confirmar button.nao { background: #fff; color: var(--vermelho-esc); border-color: #f1c4c4; }
+  .confirmar button:hover, .confirmar button:focus-visible { transform: translateY(-2px); outline: none; }
+  .confirmar button:focus-visible { border-color: var(--dourado); }
   #btnProxima { margin-top: 18px; display: none; }
   #btnProxima.visivel { display: inline-block; animation: entrar .3s; }
 
@@ -1355,6 +1364,7 @@ function mostrarPergunta() {
   img.classList.toggle('ver', !!q.imagem);
   if (q.imagem) { img.style.animation = 'none'; img.offsetWidth; img.style.animation = ''; }
   dramaId++;
+  document.querySelectorAll('.confirmar-fundo').forEach(x => x.remove());
   $('respostaZona').classList.remove('suspense');
   $('feedback').textContent = ''; $('feedback').className = '';
   $('comentario').textContent = '';
@@ -1380,7 +1390,7 @@ function mostrarPergunta() {
       const p = $('campoPalavra').value.trim(), m = $('campoMusica').value.trim();
       if (!p && !soNome) { $('campoPalavra').focus(); return; }
       if (!m) { $('campoMusica').focus(); return; }
-      confirmar(['campoPalavra', 'campoMusica', 'btnEnviar'], () => avaliar(p, m), () => $(soNome ? 'campoMusica' : 'campoPalavra').focus());
+      confirmar(['campoPalavra', 'campoMusica', 'btnEnviar'], soNome ? `“${m}”` : `“${p}” · “${m}”`, () => avaliar(p, m), () => $(soNome ? 'campoMusica' : 'campoPalavra').focus());
     };
     const avaliar = (p, m) => {
       const okP = soNome || q.falta.some(a => parecido(normalizar(p), normalizar(a)));
@@ -1473,24 +1483,32 @@ async function drama(certo, fim) {
 // ---- Lyrics: "are you sure?" before checking the answer ----
 const SIM = ["Yesn't", 'YEAH', "I'm sure", 'I lock in that', 'YEH'];
 const NAO = ['Mb, no', 'ahh no', 'nop'];
-function confirmar(campos, sim, nao) {
+function confirmar(campos, resumo, sim, nao) {
   campos.forEach(id => $(id).disabled = true);
-  const ops = misturar([...misturar(SIM).slice(0, 2).map(t => ({ t, s: true })), ...misturar(NAO).slice(0, 2).map(t => ({ t, s: false }))]);
-  const caixa = document.createElement('div');
-  caixa.className = 'confirmar';
-  caixa.innerHTML = '<div class="pergunta-conf"></div><div class="ops-conf"></div>';
-  caixa.firstChild.textContent = aleatorio([sure(), 'Do you lock in that?', 'Is this what you are locking in?']);
-  for (const o of ops) {
+  const fundo = document.createElement('div');
+  fundo.className = 'confirmar-fundo';
+  fundo.innerHTML = '<div class="confirmar" role="dialog" aria-modal="true"><div class="pergunta-conf"></div><div class="resumo-conf"></div><div class="ops-conf"></div></div>';
+  const caixa = fundo.firstChild;
+  caixa.children[0].textContent = aleatorio([sure(), 'Do you lock in that?', 'Is this what you are locking in?']);
+  caixa.children[1].textContent = resumo;
+  const fechar = ok => {
+    fundo.remove();
+    document.removeEventListener('keydown', tecla);
+    if (ok) sim();
+    else { campos.forEach(id => $(id).disabled = false); nao(); }
+  };
+  const tecla = e => { if (!fundo.isConnected) document.removeEventListener('keydown', tecla); else if (e.key === 'Escape') fechar(false); };
+  document.addEventListener('keydown', tecla);
+  // one "yes" and one "no" button, each with a random text
+  for (const [t, ok] of [[aleatorio(SIM), true], [aleatorio(NAO), false]]) {
     const b = document.createElement('button');
-    b.textContent = o.t;
-    b.onclick = () => {
-      caixa.remove();
-      if (o.s) sim();
-      else { campos.forEach(id => $(id).disabled = false); nao(); }
-    };
-    caixa.lastChild.appendChild(b);
+    b.className = ok ? 'sim' : 'nao';
+    b.textContent = t;
+    b.onclick = () => fechar(ok);
+    caixa.children[2].appendChild(b);
   }
-  $('respostaZona').appendChild(caixa);
+  document.querySelector('#telaQuiz .cartao').appendChild(fundo);
+  setTimeout(() => caixa.querySelector('.sim').focus(), 50);
 }
 
 function resultado(certo, el, extra = '') {
