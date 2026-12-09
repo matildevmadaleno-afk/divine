@@ -349,6 +349,15 @@
   #feedback.bom { color: var(--verde); }
   #feedback.mau { color: var(--vermelho); }
   #comentario { margin-top: 6px; font-style: italic; color: #7a5c48; }
+  #feedback.drama { color: #3a2a20; }
+  #feedback .cursor { display: inline-block; width: 2px; height: 1.1em; margin-left: 2px; vertical-align: -3px; background: currentColor; animation: piscaCursor .7s steps(1) infinite; }
+  @keyframes piscaCursor { 50% { opacity: 0; } }
+  #respostaZona.suspense .certa, #respostaZona.suspense .errada { background: #fff !important; border-color: #e7d6bf !important; color: #3a2a20 !important; animation: none !important; }
+  .confirmar { margin-top: 16px; animation: entrar .3s; }
+  .confirmar .pergunta-conf { font-weight: 900; font-size: 1.15rem; color: #3a2a20; margin-bottom: 10px; }
+  .confirmar .ops-conf { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+  .confirmar button { min-height: 44px; padding: 10px 18px; border: 3px solid #e7d6bf; border-radius: 999px; background: #fff; color: #3a2a20; font: inherit; font-weight: 800; cursor: pointer; transition: transform .1s, border-color .15s; }
+  .confirmar button:hover, .confirmar button:focus-visible { border-color: var(--verde-claro); transform: translateY(-2px); outline: none; }
   #btnProxima { margin-top: 18px; display: none; }
   #btnProxima.visivel { display: inline-block; animation: entrar .3s; }
 
@@ -1345,6 +1354,8 @@ function mostrarPergunta() {
   img.textContent = q.imagem || '';
   img.classList.toggle('ver', !!q.imagem);
   if (q.imagem) { img.style.animation = 'none'; img.offsetWidth; img.style.animation = ''; }
+  dramaId++;
+  $('respostaZona').classList.remove('suspense');
   $('feedback').textContent = ''; $('feedback').className = '';
   $('comentario').textContent = '';
   $('btnProxima').classList.remove('visivel');
@@ -1369,6 +1380,9 @@ function mostrarPergunta() {
       const p = $('campoPalavra').value.trim(), m = $('campoMusica').value.trim();
       if (!p && !soNome) { $('campoPalavra').focus(); return; }
       if (!m) { $('campoMusica').focus(); return; }
+      confirmar(['campoPalavra', 'campoMusica', 'btnEnviar'], () => avaliar(p, m), () => $(soNome ? 'campoMusica' : 'campoPalavra').focus());
+    };
+    const avaliar = (p, m) => {
       const okP = soNome || q.falta.some(a => parecido(normalizar(p), normalizar(a)));
       const okM = q.musica.some(a => parecido(normalizar(m), normalizar(a)));
       ['campoPalavra', 'campoMusica', 'btnEnviar'].forEach(id => $(id).disabled = true);
@@ -1407,10 +1421,89 @@ const fmt = v => v % 1 ? (Math.floor(v) || '') + '½' : String(v);
 const MEIO = ['Half right! ½⭐', 'Almost! ½⭐', 'So close! ½⭐'];
 const MAU = ['Oops! ❌', 'Nope! 😅', 'Not quite! 🙈', 'Coal for you! 🪨'];
 
+// ---- Teasing: sometimes the answer is "typed" with hesitations before the real verdict ----
+const espera = ms => new Promise(r => setTimeout(r, ms));
+const aleatorio = a => a[Math.floor(Math.random() * a.length)];
+const entre = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+const PROB_DRAMA = .55;   // chance of a teasing reveal (0 = never, 1 = always)
+let dramaId = 0;
+function maybe() { let s = 'Mayb'; const n = entre(2, 5); for (let i = 0; i < n; i++) s += 'e'.repeat(entre(1, 2)) + 'b'.repeat(entre(1, 2)); return s; }
+function sure() { let s = 'Are you su'; const n = entre(2, 4); for (let i = 0; i < n; i++) s += 'r'.repeat(entre(1, 2)) + 'e'.repeat(entre(1, 2)); return s + '?'; }
+function guioes(certo) {
+  const C = certo ? 'RIGHT' : 'WRONG', E = certo ? 'WRONG' : 'RIGHT', P = certo ? 'RIGH' : 'WRON';
+  const g = [
+    [maybe(), C],
+    [E, C],
+    [E, 'oh wait, mb', C],
+    [P, E, C],
+    [P, E, 'omg', "I can't spell", C],
+    [P, E, 'I hate my keyboard', C],
+  ];
+  if (certo) g.push([P, C]);
+  return g;
+}
+async function drama(certo, fim) {
+  const id = ++dramaId;
+  $('respostaZona').classList.add('suspense');
+  const fb = $('feedback');
+  fb.className = 'drama';
+  fb.innerHTML = '<span></span><span class="cursor"></span>';
+  const txt = fb.firstChild;
+  const passos = aleatorio(guioes(certo));
+  await espera(350);
+  for (let i = 0; i < passos.length; i++) {
+    for (const ch of passos[i]) {
+      if (id !== dramaId) return;
+      txt.textContent += ch;
+      await espera(entre(55, 120));
+    }
+    if (i === passos.length - 1) break;
+    await espera(/^(RIGH|WRON)$/.test(passos[i]) ? 250 : entre(550, 900));
+    while (txt.textContent) {
+      if (id !== dramaId) return;
+      txt.textContent = txt.textContent.slice(0, -1);
+      await espera(28);
+    }
+    await espera(220);
+  }
+  await espera(400);
+  if (id === dramaId) fim();
+}
+
+// ---- Lyrics: "are you sure?" before checking the answer ----
+const SIM = ["Yesn't", 'YEAH', "I'm sure", 'I lock in that', 'YEH'];
+const NAO = ['Mb, no', 'ahh no', 'nop'];
+function confirmar(campos, sim, nao) {
+  campos.forEach(id => $(id).disabled = true);
+  const ops = misturar([...misturar(SIM).slice(0, 2).map(t => ({ t, s: true })), ...misturar(NAO).slice(0, 2).map(t => ({ t, s: false }))]);
+  const caixa = document.createElement('div');
+  caixa.className = 'confirmar';
+  caixa.innerHTML = '<div class="pergunta-conf"></div><div class="ops-conf"></div>';
+  caixa.firstChild.textContent = aleatorio([sure(), 'Do you lock in that?', 'Is this what you are locking in?']);
+  for (const o of ops) {
+    const b = document.createElement('button');
+    b.textContent = o.t;
+    b.onclick = () => {
+      caixa.remove();
+      if (o.s) sim();
+      else { campos.forEach(id => $(id).disabled = false); nao(); }
+    };
+    caixa.lastChild.appendChild(b);
+  }
+  $('respostaZona').appendChild(caixa);
+}
+
 function resultado(certo, el, extra = '') {
-  const q = ordem[atual];
   const valor = certo === true ? 1 : certo || 0;   // 1, ½ or 0 points
   const meio = valor > 0 && valor < 1;
+  if (!meio && Math.random() < PROB_DRAMA) drama(valor > 0, () => revelar(valor, el, extra, true));
+  else revelar(valor, el, extra, false);
+}
+
+function revelar(valor, el, extra, depoisDrama) {
+  const q = ordem[atual];
+  const meio = valor > 0 && valor < 1;
+  $('respostaZona').classList.remove('suspense');
   if (valor > 0) {
     pontos += valor;
     som([659, 784, 1047], 'triangle', .08, .09);
@@ -1421,7 +1514,8 @@ function resultado(certo, el, extra = '') {
   }
   $('pontosQuiz').textContent = `⭐ ${fmt(pontos)}`;
   const frases = meio ? MEIO : valor ? BOM : MAU;
-  $('feedback').textContent = frases[Math.floor(Math.random() * frases.length)] + (extra ? ' ' + extra : '');
+  const frase = depoisDrama ? (valor ? 'RIGHT! 🎉' : 'WRONG! ❌') : aleatorio(frases);
+  $('feedback').textContent = frase + (extra ? ' ' + extra : '');
   $('feedback').className = valor ? 'bom' : 'mau';
   if (q.nota) $('comentario').textContent = q.nota;
   $('btnProxima').textContent = atual === ordem.length - 1 ? 'See results 🎁' : 'Next ➜';
